@@ -995,14 +995,17 @@
       recognition.interimResults = true;
 
       recognition.onresult = (e) => {
-        let interim = '', final = '';
-        for (let i = 0; i < e.results.length; i++) {
-          if (e.results[i].isFinal) final += e.results[i][0].transcript;
-          else interim += e.results[i][0].transcript;
+        // e.resultIndex から処理することで、再起動後も過去結果を再加算しない
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) {
+            state.finalTranscript += e.results[i][0].transcript; // 追記
+          } else {
+            interim += e.results[i][0].transcript;
+          }
         }
-        state.finalTranscript = final;
         state.interimTranscript = interim;
-        updatePreview(final + interim, true);
+        updatePreview(state.finalTranscript + interim, true);
       };
 
       recognition.onerror = (e) => {
@@ -1014,21 +1017,19 @@
         } else if (e.error === 'service-not-allowed') {
           showToast('音声認識サービスが利用不可。HTTPSで開いてください。', 'error', 6000);
         } else if (e.error === 'no-speech' || e.error === 'aborted') {
-          // 無視: トグル方式では自然に発生する
+          // 自然な停止・無音。無視（onendで再起動される）
         } else {
           showToast(`音声認識エラー: ${e.error}`, 'error', 5000);
-        }
-        if (e.error !== 'no-speech' && e.error !== 'aborted') {
           finishRecording(false);
         }
       };
 
       recognition.onend = () => {
-        // トグル方式では自動再起動しない（重複認識の原因になるため）
-        // 録音中に認識が終了した場合は自動停止として扱う
         if (state.isRecording) {
-          finishRecording(true);
+          // 録音中の自動停止（無音タイムアウトなど）→ 再起動して継続
+          try { recognition.start(); } catch {}
         }
+        // isRecording が false の場合（ユーザーが⏹タップ）は何もしない
       };
 
       return recognition;
