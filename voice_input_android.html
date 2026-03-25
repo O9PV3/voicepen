@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0a0a0f">
+  <title>VoicePen — AI音声入力</title>
+  <meta name="description" content="音声入力 + AI後処理でテキストを整形するモバイルWebアプリ">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ========================================
+       Design Tokens
+       ======================================== */
+    :root {
+      --bg-primary: #0a0a0f;
+      --bg-secondary: #12121a;
+      --bg-tertiary: #1a1a28;
+      --bg-card: rgba(26, 26, 40, 0.7);
+      --bg-glass: rgba(255, 255, 255, 0.03);
+      --border-subtle: rgba(255, 255, 255, 0.06);
+      --border-glow: rgba(99, 102, 241, 0.3);
+      --text-primary: #e8e8f0;
+      --text-secondary: #8888a8;
+      --text-muted: #55557a;
+      --accent-primary: #6366f1;
+      --accent-secondary: #818cf8;
+      --accent-glow: rgba(99, 102, 241, 0.15);
+      --success: #34d399;
+      --success-bg: rgba(52, 211, 153, 0.1);
+      --warning: #fbbf24;
+      --warning-bg: rgba(251, 191, 36, 0.1);
+      --error: #f87171;
+      --error-bg: rgba(248, 113, 113, 0.1);
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+      --shadow-sm: 0 2px 8px rgba(0,0,0,0.3);
+      --shadow-md: 0 4px 16px rgba(0,0,0,0.4);
+      --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    /* ========================================
+       Reset & Base
+       ======================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    /* ========================================
+       App Container
+       ======================================== */
+    .app {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding-top: var(--safe-top);
+      padding-bottom: var(--safe-bottom);
+      padding-left: var(--safe-left);
+      padding-right: var(--safe-right);
+    }
+
+    /* ========================================
+       Views (Main / Settings)
+       ======================================== */
+    .view {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    .view.active {
+      display: flex;
+    }
+
+    /* ========================================
+       Header Bar
+       ======================================== */
+    .header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-secondary);
+      min-height: 52px;
+    }
+
+    .header-title {
+      font-size: 17px;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent-secondary), var(--accent-primary));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .header-btn {
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      color: var(--text-secondary);
+      font-size: 18px;
+      cursor: pointer;
+      transition: all var(--transition);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .header-btn:active {
+      transform: scale(0.92);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 16px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .status-badge.ready {
+      background: var(--success-bg);
+      color: var(--success);
+    }
+
+    .status-badge.recording {
+      background: var(--error-bg);
+      color: var(--error);
+      animation: pulse-badge 1.5s ease-in-out infinite;
+    }
+
+    .status-badge.processing {
+      background: var(--warning-bg);
+      color: var(--warning);
+    }
+
+    .status-badge.error {
+      background: var(--error-bg);
+      color: var(--error);
+    }
+
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    @keyframes pulse-badge {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* ========================================
+       Error Banner
+       ======================================== */
+    .error-banner {
+      display: none;
+      padding: 12px 16px;
+      background: var(--error-bg);
+      border-bottom: 1px solid rgba(248, 113, 113, 0.2);
+      color: var(--error);
+      font-size: 12px;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .error-banner.visible {
+      display: flex;
+    }
+
+    .error-banner a {
+      color: var(--accent-secondary);
+    }
+
+    /* ========================================
+       Main View - Recording
+       ======================================== */
+    .record-area {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 20px;
+      gap: 14px;
+    }
+
+    .record-btn-wrapper {
+      position: relative;
+    }
+
+    .record-btn {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, var(--accent-primary), #4f46e5);
+      color: white;
+      font-size: 40px;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 4px 28px rgba(99, 102, 241, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 1;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .record-btn:active,
+    .record-btn.recording {
+      transform: scale(0.92);
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      box-shadow: 0 4px 28px rgba(239, 68, 68, 0.45);
+    }
+
+    .record-btn.recording {
+      animation: pulse-record 1.5s ease-in-out infinite;
+    }
+
+    .record-ring {
+      position: absolute;
+      top: -10px;
+      left: -10px;
+      right: -10px;
+      bottom: -10px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      pointer-events: none;
+    }
+
+    .record-btn.recording ~ .record-ring {
+      border-color: rgba(239, 68, 68, 0.25);
+      animation: ring-pulse 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-record {
+      0%, 100% { transform: scale(0.92); }
+      50% { transform: scale(0.98); }
+    }
+
+    @keyframes ring-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.2; }
+    }
+
+    .record-hint {
+      font-size: 13px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
+    /* ========================================
+       Preview
+       ======================================== */
+    .preview {
+      padding: 0 16px;
+    }
+
+    .preview-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .preview-box {
+      background: var(--bg-glass);
+      border: 1px dashed var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      font-size: 14px;
+      color: var(--text-muted);
+      font-style: italic;
+      min-height: 38px;
+      transition: all var(--transition);
+    }
+
+    .preview-box.active {
+      border-color: var(--accent-primary);
+      border-style: solid;
+      color: var(--text-primary);
+      font-style: normal;
+      background: var(--accent-glow);
+    }
+
+    /* ========================================
+       Results
+       ======================================== */
+    .results-section {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .results-section::-webkit-scrollbar {
+      display: none;
+    }
+
+    .result-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 10px;
+      backdrop-filter: blur(8px);
+      animation: card-in 0.3s ease-out;
+    }
+
+    @keyframes card-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .result-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .result-time {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .result-actions {
+      display: flex;
+      gap: 2px;
+    }
+
+    .result-action-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      transition: all var(--transition);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .result-action-btn:active {
+      background: rgba(255,255,255,0.08);
+      color: var(--text-primary);
+    }
+
+    .result-text {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+    }
+
+    .result-raw {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-muted);
+      display: none;
+    }
+
+    .result-raw.visible {
+      display: block;
+    }
+
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 36px 16px;
+      color: var(--text-muted);
+      text-align: center;
+      gap: 10px;
+    }
+
+    .empty-icon { font-size: 36px; opacity: 0.3; }
+    .empty-text { font-size: 13px; }
+
+    /* ========================================
+       Settings View
+       ======================================== */
+    .settings-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .form-select,
+    .form-input {
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 15px;
+      transition: border-color var(--transition), box-shadow var(--transition);
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    .form-select:focus,
+    .form-input:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .form-select {
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238888a8' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 14px center;
+      padding-right: 36px;
+    }
+
+    .api-key-wrapper {
+      position: relative;
+    }
+
+    .api-key-wrapper .form-input {
+      padding-right: 48px;
+    }
+
+    .api-key-toggle {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 18px;
+      padding: 6px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .form-textarea {
+      width: 100%;
+      padding: 12px 14px;
+      background: var(--bg-tertiary);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      resize: vertical;
+      min-height: 120px;
+      outline: none;
+    }
+
+    .form-textarea:focus {
+      border-color: var(--accent-primary);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .privacy-notice {
+      padding: 10px 14px;
+      background: var(--warning-bg);
+      border: 1px solid rgba(251, 191, 36, 0.15);
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      color: var(--warning);
+      line-height: 1.5;
+    }
+
+    .settings-footer {
+      padding: 16px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 14px;
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      transition: all var(--transition);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .btn-danger {
+      background: var(--error-bg);
+      color: var(--error);
+      border: 1px solid rgba(248, 113, 113, 0.2);
+    }
+
+    .btn-danger:active {
+      background: rgba(248, 113, 113, 0.25);
+    }
+
+    /* ========================================
+       Toast
+       ======================================== */
+    .toast-container {
+      position: fixed;
+      bottom: calc(20px + var(--safe-bottom));
+      left: 16px;
+      right: 16px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 8px;
+    }
+
+    .toast {
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: var(--shadow-md);
+      animation: toast-in 0.3s ease-out;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      backdrop-filter: blur(16px);
+    }
+
+    .toast.success {
+      background: rgba(52, 211, 153, 0.15);
+      border: 1px solid rgba(52, 211, 153, 0.3);
+      color: var(--success);
+    }
+
+    .toast.error {
+      background: rgba(248, 113, 113, 0.15);
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      color: var(--error);
+    }
+
+    .toast.warning {
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      color: var(--warning);
+    }
+
+    .toast.info {
+      background: rgba(99, 102, 241, 0.15);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      color: var(--accent-secondary);
+    }
+
+    @keyframes toast-in {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes toast-out {
+      from { opacity: 1; }
+      to { opacity: 0; transform: translateY(20px); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app">
+    <!-- ========================================
+         Main View
+         ======================================== -->
+    <div class="view active" id="view-main">
+      <!-- Error Banner -->
+      <div class="error-banner" id="error-banner">
+        <span>⚠️</span>
+        <span id="error-banner-text"></span>
+      </div>
+
+      <!-- Header -->
+      <div class="header-bar">
+        <span class="header-title">🖊️ VoicePen</span>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="status-badge ready" id="status-badge">
+            <span class="status-dot"></span>
+            <span id="status-text">準備完了</span>
+          </div>
+          <button class="header-btn" id="settings-open-btn" title="設定" onclick="showView('view-settings')">⚙️</button>
+        </div>
+      </div>
+
+      <!-- Record Area -->
+      <div class="record-area">
+        <div class="record-btn-wrapper">
+          <button class="record-btn" id="record-btn" title="押している間録音">🎤</button>
+          <div class="record-ring"></div>
+        </div>
+        <div class="record-hint" id="record-hint">🎤 タップして録音開始</div>
+      </div>
+
+      <!-- Preview -->
+      <div class="preview">
+        <div class="preview-label">リアルタイムプレビュー</div>
+        <div class="preview-box" id="preview-box">音声を認識するとここに表示されます...</div>
+      </div>
+
+      <!-- Results -->
+      <div class="results-section" id="results-section">
+        <div class="empty-state" id="empty-state">
+          <div class="empty-icon">📝</div>
+          <div class="empty-text">音声入力の結果がここに表示されます</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================
+         Settings View
+         ======================================== -->
+    <div class="view" id="view-settings">
+      <div class="header-bar">
+        <button class="header-btn" id="settings-back-btn" title="戻る" onclick="saveSettings(); showView('view-main')">←</button>
+        <span class="header-title">設定</span>
+        <div style="width:40px"></div>
+      </div>
+
+      <div class="settings-body">
+        <!-- Provider -->
+        <div class="form-group">
+          <label class="form-label" for="provider-select">AIプロバイダ</label>
+          <select class="form-select" id="provider-select"></select>
+        </div>
+
+        <!-- Model -->
+        <div class="form-group">
+          <label class="form-label" for="model-select">モデル</label>
+          <select class="form-select" id="model-select"></select>
+        </div>
+
+        <!-- API Key -->
+        <div class="form-group">
+          <label class="form-label" for="api-key-input">APIキー</label>
+          <div class="api-key-wrapper">
+            <input type="password" class="form-input" id="api-key-input" placeholder="APIキーを入力..." autocomplete="off">
+            <button class="api-key-toggle" id="api-key-toggle" title="表示/非表示">👁</button>
+          </div>
+        </div>
+
+        <!-- Prompt -->
+        <div class="form-group">
+          <label class="form-label" for="prompt-textarea">システムプロンプト</label>
+          <textarea class="form-textarea" id="prompt-textarea" rows="6"></textarea>
+        </div>
+
+        <!-- Privacy Notice -->
+        <div class="privacy-notice">
+          ⚠️ 音声データはブラウザ経由でGoogleサーバーに送信されます（Web Speech API）。機密情報の音声入力はお控えください。
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        <button class="btn btn-danger" id="clear-results-btn">🗑 結果をクリア</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script>
+    /* ========================================
+       API Adapter System
+       ======================================== */
+    const AdapterRegistry = {
+      _adapters: new Map(),
+      register(adapter) { this._adapters.set(adapter.id, adapter); },
+      get(id) { return this._adapters.get(id); },
+      getAll() { return Array.from(this._adapters.values()); },
+      getDefault() { return this.getAll()[0] || null; }
+    };
+
+    const GeminiAdapter = {
+      id: 'gemini',
+      name: 'Google Gemini',
+      models: [
+        { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite（高速・低コスト）' },
+        { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash（バランス型）' },
+        { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash（旧世代高速）' },
+        { id: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash（安定版）' },
+      ],
+      defaultModel: 'gemini-2.5-flash-lite',
+      requiresApiKey: true,
+      keyPlaceholder: 'Gemini APIキーを入力',
+      keyHelpUrl: 'https://aistudio.google.com/apikey',
+
+      async sendRequest(text, prompt, model, apiKey) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const body = {
+          contents: [{ role: 'user', parts: [{ text: `${prompt}\n---\n${text}` }] }]
+        };
+
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (!response.ok) {
+          const status = response.status;
+          if (status === 401 || status === 403) throw new Error('APIキーが無効または期限切れです。');
+          if (status === 429) throw new Error('レート制限に到達しました。しばらく待ってください。');
+          if (status >= 500) throw new Error('サーバーエラーです。しばらく待ってください。');
+          throw new Error(`API Error (${status})`);
+        }
+
+        const data = await response.json();
+        const result = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!result) throw new Error('応答が空でした。もう一度お試しください。');
+        return { result };
+      }
+    };
+
+    AdapterRegistry.register(GeminiAdapter);
+
+    /* ========================================
+       Toast
+       ======================================== */
+    function showToast(message, type = 'info', duration = 3000) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+      toast.innerHTML = `<span>${icons[type] || ''}</span><span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.animation = 'toast-out 0.3s ease-in forwards';
+        setTimeout(() => toast.remove(), 300);
+      }, duration);
+    }
+
+    /* ========================================
+       State
+       ======================================== */
+    const DEFAULT_PROMPT = `音声認識されたテキストに対し、文脈から判断して、意味が通るように以下の処理を行なってください。
+- 適切な箇所にのみ全角の「。」と「、」を挿入
+- 意味を持たないフィラーや言い直しを削除
+- 誤変換や、同音異義語や固有名詞の書き間違いを訂正
+- 不自然な改行は行わず、自然な文体を維持
+- ですます調に勝手に変換しない`;
+
+    const state = {
+      provider: null,
+      model: null,
+      isRecording: false,
+      isProcessing: false,
+      recognition: null,
+      recognitionReady: false,   // onstart が発火したか
+      recordingStartedAt: 0,     // 録音開始時刻
+      pendingStop: false,        // 停止待ちフラグ
+      finalTranscript: '',
+      interimTranscript: ''
+    };
+
+    const MIN_RECORDING_MS = 1200; // 最低録音時間（ms）
+
+    /* ========================================
+       LocalStorage
+       ======================================== */
+    function saveSettings() {
+      const provider = state.provider;
+      if (!provider) return;
+      localStorage.setItem('vp_provider', provider.id);
+      localStorage.setItem(`vp_key_${provider.id}`, document.getElementById('api-key-input').value);
+      localStorage.setItem('vp_model', document.getElementById('model-select').value);
+      localStorage.setItem('vp_prompt', document.getElementById('prompt-textarea').value);
+    }
+
+    function loadSettings() {
+      const providerId = localStorage.getItem('vp_provider') || AdapterRegistry.getDefault()?.id;
+      const provider = AdapterRegistry.get(providerId) || AdapterRegistry.getDefault();
+      if (!provider) return;
+
+      state.provider = provider;
+      renderProviders();
+      document.getElementById('provider-select').value = provider.id;
+      renderModels(provider);
+
+      const savedModel = localStorage.getItem('vp_model');
+      if (savedModel && provider.models.some(m => m.id === savedModel)) {
+        document.getElementById('model-select').value = savedModel;
+      }
+
+      const savedKey = localStorage.getItem(`vp_key_${provider.id}`);
+      if (savedKey) document.getElementById('api-key-input').value = savedKey;
+
+      const savedPrompt = localStorage.getItem('vp_prompt');
+      document.getElementById('prompt-textarea').value = savedPrompt || DEFAULT_PROMPT;
+    }
+
+    /* ========================================
+       UI
+       ======================================== */
+    function renderProviders() {
+      const select = document.getElementById('provider-select');
+      select.innerHTML = '';
+      AdapterRegistry.getAll().forEach(a => {
+        const opt = document.createElement('option');
+        opt.value = a.id;
+        opt.textContent = a.name;
+        select.appendChild(opt);
+      });
+    }
+
+    function renderModels(provider) {
+      const select = document.getElementById('model-select');
+      select.innerHTML = '';
+      provider.models.forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.id;
+        opt.textContent = m.label;
+        select.appendChild(opt);
+      });
+      select.value = provider.defaultModel;
+    }
+
+    function setStatus(status, text) {
+      const badge = document.getElementById('status-badge');
+      const statusText = document.getElementById('status-text');
+      badge.className = `status-badge ${status}`;
+      statusText.textContent = text;
+    }
+
+    function updatePreview(text, active = false) {
+      const box = document.getElementById('preview-box');
+      box.textContent = text || '音声を認識するとここに表示されます...';
+      box.classList.toggle('active', active);
+    }
+
+    function addResultCard(processed, raw) {
+      const section = document.getElementById('results-section');
+      const empty = document.getElementById('empty-state');
+      if (empty) empty.style.display = 'none';
+
+      const card = document.createElement('div');
+      card.className = 'result-card';
+      const time = new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      card.innerHTML = `
+        <div class="result-card-header">
+          <span class="result-time">${time}</span>
+          <div class="result-actions">
+            <button class="result-action-btn copy-btn" title="コピー">📋</button>
+            <button class="result-action-btn toggle-raw-btn" title="元テキスト">🔍</button>
+            <button class="result-action-btn delete-btn" title="削除">✕</button>
+          </div>
+        </div>
+        <div class="result-text">${escapeHtml(processed)}</div>
+        <div class="result-raw">📝 元テキスト: ${escapeHtml(raw)}</div>
+      `;
+
+      card.querySelector('.copy-btn').addEventListener('click', () => copyToClipboard(processed));
+      card.querySelector('.toggle-raw-btn').addEventListener('click', () => {
+        card.querySelector('.result-raw').classList.toggle('visible');
+      });
+      card.querySelector('.delete-btn').addEventListener('click', () => {
+        card.style.animation = 'toast-out 0.2s ease-in forwards';
+        setTimeout(() => {
+          card.remove();
+          if (section.querySelectorAll('.result-card').length === 0) {
+            const e = document.getElementById('empty-state');
+            if (e) e.style.display = 'flex';
+          }
+        }, 200);
+      });
+
+      section.insertBefore(card, section.firstChild);
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    /* ========================================
+       View Navigation
+       ======================================== */
+    function showView(viewId) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById(viewId).classList.add('active');
+    }
+
+    /* ========================================
+       Clipboard
+       ======================================== */
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('コピーしました', 'success', 2000);
+      } catch {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          showToast('コピーしました', 'success', 2000);
+        } catch {
+          showToast('コピーに失敗しました', 'error');
+        }
+        document.body.removeChild(textarea);
+      }
+    }
+
+    /* ========================================
+       Web Speech API
+       ======================================== */
+    function checkSpeechApiSupport() {
+      const S = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!S) {
+        const banner = document.getElementById('error-banner');
+        document.getElementById('error-banner-text').innerHTML =
+          'このブラウザは音声認識に対応していません。<a href="https://www.google.com/chrome/" target="_blank">Chrome</a>をご利用ください。';
+        banner.classList.add('visible');
+        document.getElementById('record-btn').disabled = true;
+        document.getElementById('record-btn').style.opacity = '0.4';
+        return false;
+      }
+      return true;
+    }
+
+    function initRecognition() {
+      const S = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!S) return null;
+
+      const recognition = new S();
+      recognition.lang = 'ja-JP';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      recognition.onstart = () => {
+        state.recognitionReady = true;
+        showToast('🟢 音声認識を開始しました。話してください。', 'success', 3000);
+      };
+
+      recognition.onaudiostart = () => {
+        showToast('🎙️ マイク入力を検知中...', 'info', 2000);
+      };
+
+      recognition.onspeechstart = () => {
+        showToast('🗣️ 音声を検知しました！', 'success', 2000);
+      };
+
+      recognition.onresult = (e) => {
+        let interim = '', final = '';
+        for (let i = 0; i < e.results.length; i++) {
+          if (e.results[i].isFinal) final += e.results[i][0].transcript;
+          else interim += e.results[i][0].transcript;
+        }
+        state.finalTranscript = final;
+        state.interimTranscript = interim;
+        updatePreview(final + interim, true);
+      };
+
+      recognition.onerror = (e) => {
+        console.error('[VoicePen] error:', e.error);
+        if (e.error === 'not-allowed') {
+          showToast('❌ マイク許可が必要です。ブラウザ設定でマイクを許可してください。', 'error', 6000);
+        } else if (e.error === 'network') {
+          showToast('❌ ネットワークエラー。Web Speech APIにはネット接続が必要です。', 'error', 6000);
+        } else if (e.error === 'service-not-allowed') {
+          showToast('❌ 音声認識サービスが利用不可。HTTPSで開いてください。', 'error', 6000);
+        } else if (e.error === 'no-speech') {
+          showToast('⚠️ 音声が聞こえません。マイクに向かって話してください。', 'warning', 4000);
+        } else if (e.error === 'aborted') {
+          // ユーザーによる停止。無視
+        } else {
+          showToast(`❌ 音声認識エラー: ${e.error}`, 'error', 5000);
+        }
+        // no-speech の場合は録音を継続（再起動は onend で行われる）
+        if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          state.recognitionReady = false;
+          finishRecording(false);
+        }
+      };
+
+      recognition.onend = () => {
+        state.recognitionReady = false;
+        if (state.isRecording) {
+          // 録音中に途切れた場合は再起動（no-speech で終了した場合の復帰）
+          try { recognition.start(); } catch {}
+        }
+      };
+
+      return recognition;
+    }
+
+    function startRecording() {
+      const apiKey = document.getElementById('api-key-input').value.trim();
+      if (!apiKey) {
+        showToast('⚙️ 設定画面でAPIキーを入力してください', 'warning');
+        return;
+      }
+
+      if (state.isProcessing) {
+        showToast('AI処理中です', 'warning');
+        return;
+      }
+
+      // 前回のインスタンスが残っていたら破棄して新規作成
+      if (state.recognition) {
+        try { state.recognition.abort(); } catch {}
+        state.recognition = null;
+      }
+      state.recognition = initRecognition();
+      if (!state.recognition) return;
+
+      state.isRecording = true;
+      state.recognitionReady = false;
+      state.finalTranscript = '';
+      state.interimTranscript = '';
+      updatePreview('初期化中...', true);
+
+      try {
+        state.recognition.start();
+        showToast('⏳ 音声認識を初期化中...', 'info', 2000);
+      } catch (e) {
+        showToast(`❌ 認識の開始に失敗: ${e.message}`, 'error', 5000);
+        state.isRecording = false;
+        return;
+      }
+
+      document.getElementById('record-btn').classList.add('recording');
+      document.getElementById('record-btn').textContent = '⏹';
+      document.getElementById('record-hint').textContent = '⏹ タップして録音停止';
+      setStatus('recording', '録音中...');
+    }
+
+    function stopRecording() {
+      if (!state.isRecording) return;
+      finishRecording(true);
+    }
+
+    function finishRecording(process) {
+      state.isRecording = false;
+      state.recognitionReady = false;
+
+      if (state.recognition) {
+        try { state.recognition.stop(); } catch {}
+      }
+
+      document.getElementById('record-btn').classList.remove('recording');
+      document.getElementById('record-btn').textContent = '🎤';
+      document.getElementById('record-hint').textContent = '🎤 タップして録音開始';
+      const transcript = state.finalTranscript + state.interimTranscript;
+
+      if (process && transcript.trim()) {
+        processWithAI(transcript.trim());
+      } else if (process && !transcript.trim()) {
+        showToast('音声が検出されませんでした。\nマイク許可とネット接続を確認してください。', 'warning', 5000);
+        setStatus('ready', '準備完了');
+        updatePreview('', false);
+      } else {
+        setStatus('ready', '準備完了');
+        updatePreview('', false);
+      }
+    }
+
+    /* ========================================
+       AI Processing
+       ======================================== */
+    async function processWithAI(rawText) {
+      state.isProcessing = true;
+      setStatus('processing', 'AI処理中...');
+
+      const provider = state.provider;
+      if (!provider) {
+        showToast('AIプロバイダが未設定です', 'error');
+        state.isProcessing = false;
+        setStatus('ready', '準備完了');
+        return;
+      }
+
+      const apiKey = document.getElementById('api-key-input').value.trim();
+      const model = document.getElementById('model-select').value;
+      const prompt = document.getElementById('prompt-textarea').value;
+
+      try {
+        if (!navigator.onLine) throw new Error('オフラインです。接続を確認してください。');
+
+        const { result } = await provider.sendRequest(rawText, prompt, model, apiKey);
+        addResultCard(result, rawText);
+        await copyToClipboard(result);
+        setStatus('ready', '準備完了');
+        updatePreview('', false);
+      } catch (error) {
+        showToast(error.message || 'AI処理でエラーが発生しました', 'error', 5000);
+        addResultCard(`⚠️ AI整形失敗（元テキスト）:\n${rawText}`, rawText);
+        setStatus('error', 'エラー');
+        setTimeout(() => {
+          if (!state.isRecording && !state.isProcessing) setStatus('ready', '準備完了');
+        }, 3000);
+      } finally {
+        state.isProcessing = false;
+      }
+    }
+
+    /* ========================================
+       Event Handlers
+       ======================================== */
+    function initEventListeners() {
+      const recordBtn = document.getElementById('record-btn');
+      const providerSelect = document.getElementById('provider-select');
+      const modelSelect = document.getElementById('model-select');
+      const apiKeyInput = document.getElementById('api-key-input');
+      const apiKeyToggle = document.getElementById('api-key-toggle');
+      const promptTextarea = document.getElementById('prompt-textarea');
+      const clearBtn = document.getElementById('clear-results-btn');
+
+      // トグル方式: タップで開始/停止
+      recordBtn.addEventListener('click', () => {
+        if (state.isRecording) {
+          stopRecording();
+        } else {
+          startRecording();
+        }
+      });
+
+      // 設定画面切替
+      document.getElementById('settings-open-btn').addEventListener('click', () => {
+        showView('view-settings');
+      });
+      document.getElementById('settings-back-btn').addEventListener('click', () => {
+        saveSettings();
+        showView('view-main');
+      });
+
+      // プロバイダ切替
+      providerSelect.addEventListener('change', () => {
+        const provider = AdapterRegistry.get(providerSelect.value);
+        if (provider) {
+          state.provider = provider;
+          renderModels(provider);
+          const savedKey = localStorage.getItem(`vp_key_${provider.id}`) || '';
+          apiKeyInput.value = savedKey;
+          apiKeyInput.placeholder = provider.keyPlaceholder || 'APIキーを入力...';
+          saveSettings();
+        }
+      });
+
+      modelSelect.addEventListener('change', saveSettings);
+
+      // APIキー保存（遅延）
+      let keyTimer;
+      apiKeyInput.addEventListener('input', () => {
+        clearTimeout(keyTimer);
+        keyTimer = setTimeout(saveSettings, 500);
+      });
+
+      // APIキー表示トグル
+      apiKeyToggle.addEventListener('click', () => {
+        if (apiKeyInput.type === 'password') {
+          apiKeyInput.type = 'text';
+          apiKeyToggle.textContent = '🔒';
+        } else {
+          apiKeyInput.type = 'password';
+          apiKeyToggle.textContent = '👁';
+        }
+      });
+
+      // プロンプト保存
+      let promptTimer;
+      promptTextarea.addEventListener('input', () => {
+        clearTimeout(promptTimer);
+        promptTimer = setTimeout(saveSettings, 500);
+      });
+
+      // 結果クリア
+      clearBtn.addEventListener('click', () => {
+        const section = document.getElementById('results-section');
+        const cards = section.querySelectorAll('.result-card');
+        if (cards.length === 0) return;
+        cards.forEach(c => c.remove());
+        const empty = document.getElementById('empty-state');
+        if (empty) empty.style.display = 'flex';
+        showToast('結果をクリアしました', 'info');
+      });
+
+      // ブラウザバックで設定画面から戻る
+      window.addEventListener('popstate', () => {
+        if (document.getElementById('view-settings').classList.contains('active')) {
+          saveSettings();
+          showView('view-main');
+        }
+      });
+    }
+
+    /* ========================================
+       Init
+       ======================================== */
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!checkSpeechApiSupport()) return;
+      loadSettings();
+      initEventListeners();
+      if (state.provider) {
+        document.getElementById('api-key-input').placeholder = state.provider.keyPlaceholder || 'APIキーを入力...';
+      }
+    });
+  </script>
+</body>
+</html>
