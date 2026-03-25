@@ -994,19 +994,6 @@
       recognition.continuous = true;
       recognition.interimResults = true;
 
-      recognition.onstart = () => {
-        state.recognitionReady = true;
-        showToast('🟢 音声認識を開始しました。話してください。', 'success', 3000);
-      };
-
-      recognition.onaudiostart = () => {
-        showToast('🎙️ マイク入力を検知中...', 'info', 2000);
-      };
-
-      recognition.onspeechstart = () => {
-        showToast('🗣️ 音声を検知しました！', 'success', 2000);
-      };
-
       recognition.onresult = (e) => {
         let interim = '', final = '';
         for (let i = 0; i < e.results.length; i++) {
@@ -1021,30 +1008,26 @@
       recognition.onerror = (e) => {
         console.error('[VoicePen] error:', e.error);
         if (e.error === 'not-allowed') {
-          showToast('❌ マイク許可が必要です。ブラウザ設定でマイクを許可してください。', 'error', 6000);
+          showToast('マイク許可が必要です。ブラウザ設定でマイクを許可してください。', 'error', 6000);
         } else if (e.error === 'network') {
-          showToast('❌ ネットワークエラー。Web Speech APIにはネット接続が必要です。', 'error', 6000);
+          showToast('ネットワークエラー。インターネット接続を確認してください。', 'error', 6000);
         } else if (e.error === 'service-not-allowed') {
-          showToast('❌ 音声認識サービスが利用不可。HTTPSで開いてください。', 'error', 6000);
-        } else if (e.error === 'no-speech') {
-          showToast('⚠️ 音声が聞こえません。マイクに向かって話してください。', 'warning', 4000);
-        } else if (e.error === 'aborted') {
-          // ユーザーによる停止。無視
+          showToast('音声認識サービスが利用不可。HTTPSで開いてください。', 'error', 6000);
+        } else if (e.error === 'no-speech' || e.error === 'aborted') {
+          // 無視: トグル方式では自然に発生する
         } else {
-          showToast(`❌ 音声認識エラー: ${e.error}`, 'error', 5000);
+          showToast(`音声認識エラー: ${e.error}`, 'error', 5000);
         }
-        // no-speech の場合は録音を継続（再起動は onend で行われる）
         if (e.error !== 'no-speech' && e.error !== 'aborted') {
-          state.recognitionReady = false;
           finishRecording(false);
         }
       };
 
       recognition.onend = () => {
-        state.recognitionReady = false;
+        // トグル方式では自動再起動しない（重複認識の原因になるため）
+        // 録音中に認識が終了した場合は自動停止として扱う
         if (state.isRecording) {
-          // 録音中に途切れた場合は再起動（no-speech で終了した場合の復帰）
-          try { recognition.start(); } catch {}
+          finishRecording(true);
         }
       };
 
